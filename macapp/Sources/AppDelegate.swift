@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             retireToBackground()
             return .terminateCancel
         }
-        if windows.isEmpty { return .terminateNow }
+        if windows.isEmpty || UnsavedWarning.isOff { return .terminateNow }
         Task { @MainActor in
             var unsaved = false
             for window in windows where !unsaved {
@@ -90,12 +90,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             var quit = true
             if unsaved {
-                let alert = NSAlert()
-                alert.messageText = "未保存の変更があります。保存せずに終了しますか？"
-                alert.addButton(withTitle: "終了")
-                alert.addButton(withTitle: "キャンセル")
+                let alert = UnsavedWarning.makeAlert(message: "未保存の変更があります。保存せずに終了しますか？", action: "終了")
                 NSApp.activate(ignoringOtherApps: true)
                 quit = alert.runModal() == .alertFirstButtonReturn
+                if quit { UnsavedWarning.rememberChoice(of: alert) }
             }
             if !quit { quitsCompletely = false }
             sender.reply(toApplicationShouldTerminate: quit)
@@ -313,6 +311,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.show()
     }
 
+    @objc func toggleUnsavedWarning(_ sender: Any?) {
+        UnsavedWarning.isOff.toggle()
+    }
+
     @objc func allowAutoPaste(_ sender: Any?) {
         Paster.requestPermission()
     }
@@ -367,6 +369,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .separator(),
             item("ショートカット設定…", #selector(showSettings)),
             item("ログイン時に起動", #selector(toggleLaunchAtLogin), checked: SMAppService.mainApp.status == .enabled),
+            // 「次回から表示しない」で止めた確認を、ここから戻せる。
+            item("閉じるときに未保存の確認を出す", #selector(toggleUnsavedWarning), checked: !UnsavedWarning.isOff),
         ] + (Paster.isAllowed ? [] : [
             // 「AIに送る」で貼り付けまで自動にするための許可。まだのときだけ出す。
             item("AIへの自動貼り付けを許可…", #selector(allowAutoPaste)),

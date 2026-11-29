@@ -1,6 +1,33 @@
 import AppKit
 import WebKit
 
+/// 保存していない変更を捨てる前の確認。書き込んだ画像はコピーや「AIに送る」で渡して保存しない、という
+/// 使い方だと毎回出て煩わしいので、確認の中の「次回から表示しない」で止められる。
+/// 戻すときは、メニューバーのアイコンのメニューから。
+enum UnsavedWarning {
+    private static let key = "skipsUnsavedWarning"
+
+    static var isOff: Bool {
+        get { UserDefaults.standard.bool(forKey: key) }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+
+    static func makeAlert(message: String, action: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: action)
+        alert.addButton(withTitle: "キャンセル")
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "次回から表示しない"
+        return alert
+    }
+
+    /// 捨てることを選んだときにだけ呼ぶ。キャンセルしたときの印は覚えない。
+    static func rememberChoice(of alert: NSAlert) {
+        if alert.suppressionButton?.state == .on { isOff = true }
+    }
+}
+
 /// 修正ノート1件分のウインドウ。編集画面（web/ をビルドしたもの）を WKWebView で表示し、
 /// ブラウザーなら標準で付いてくる機能（ファイル選択・確認ダイアログ・保存・印刷）を橋渡しする。
 final class ReviewWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
@@ -238,12 +265,23 @@ final class ReviewWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         alert.beginSheetModal(for: window) { then($0 == .alertFirstButtonReturn) }
     }
 
+    /// 未保存のまま閉じてよいかを尋ねる。「次回から表示しない」に印を付けて閉じると、以後は尋ねない。
+    private func confirmDiscard(then close: @escaping () -> Void) {
+        let alert = UnsavedWarning.makeAlert(message: "未保存の変更があります。保存せずに閉じますか？", action: "閉じる")
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            UnsavedWarning.rememberChoice(of: alert)
+            close()
+        }
+    }
+
     // MARK: ウインドウ
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if UnsavedWarning.isOff { return true }   // 確認を出さない設定なら、その場で閉じる
         Task { @MainActor in
             guard await hasUnsavedChanges() else { return sender.close() }
-            confirm("未保存の変更があります。保存せずに閉じますか？", action: "閉じる") { if $0 { sender.close() } }
+            confirmDiscard { sender.close() }
         }
         return false
     }

@@ -114,6 +114,23 @@ extension AppDelegate {
                     operation.runModal(for: window.window, delegate: nil, didRun: nil, contextInfo: nil)
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
                 }
+                if env["IRN_TEST_CLOSEWARN"] != nil, let front = self.windows.first {   // 未保存のまま閉じるときの確認と「次回から表示しない」
+                    @MainActor func buttons(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons) }
+                    log += "close warning: off(before)=\(UnsavedWarning.isOff)\n"
+                    front.window.performClose(nil)
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    if let content = front.window.attachedSheet?.contentView {
+                        let all = buttons(content)
+                        log += "close warning: sheet buttons=\(all.map(\.title))\n"
+                        if env["IRN_TEST_CLOSEWARN"] == "suppress" { all.first { $0.title == "次回から表示しない" }?.state = .on }
+                        all.first { $0.title == "閉じる" }?.performClick(nil)
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    } else {
+                        log += "close warning: no sheet\n"
+                    }
+                    log += "close warning: windows(after)=\(self.windows.count) off(after)=\(UnsavedWarning.isOff)\n"
+                    log += menuLog()
+                }
                 if env["IRN_TEST_EDITMENU"] != nil {   // 編集メニューの各項目が指す処理名と、⌘C 相当の実行で落ちないこと
                     let edit = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.items.contains { $0.keyEquivalent == "c" } }
                     for item in edit?.items ?? [] where item.action != nil {
