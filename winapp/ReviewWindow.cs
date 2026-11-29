@@ -156,14 +156,13 @@ internal sealed class ReviewWindow : Form
         checkingClose = true;
         try
         {
-            bool confirm = ready;
-            if (ready)
+            if (ready && UnsavedWarning.IsEnabled)
             {
+                bool confirm = true;
                 try { confirm = await browser.ExecuteScriptAsync("window.imageReview.isDirty()") != "false"; }
                 catch (Exception) { /* 読み取れない場合も、閉じる前に確認する。 */ }
+                if (confirm && !UnsavedWarning.ConfirmDiscard(this)) return false;
             }
-            if (confirm && MessageBox.Show(this, "未保存の変更があります。保存せずに閉じますか？", "ImageReview",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
             approvedClose = true;
             Close();
             return true;

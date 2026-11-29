@@ -75,6 +75,10 @@ internal sealed class TrayHost : Form
             if (Startup.SetEnabled(!startup.Checked)) startup.Checked = !startup.Checked;
         };
         menu.Items.Add(startup);
+        var warnOnClose = new ToolStripMenuItem("閉じるときに未保存の確認を出す");
+        menu.Opening += (_, _) => warnOnClose.Checked = UnsavedWarning.IsEnabled;
+        warnOnClose.Click += (_, _) => UnsavedWarning.SetEnabled(!warnOnClose.Checked, this);
+        menu.Items.Add(warnOnClose);
         menu.Items.Add(new ToolStripSeparator());
         var names = new[] { "画面全体を撮影", "範囲を選択して撮影", "ウィンドウを選択して撮影" };
         for (int i = 0; i < names.Length; i++)
